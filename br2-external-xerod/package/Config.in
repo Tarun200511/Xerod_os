@@ -1,0 +1,4 @@
+menu "XeroD Kiosk Packages"
+source "$BR2_EXTERNAL_XEROD_PATH/package/wvkbd/Config.in"
+source "$BR2_EXTERNAL_XEROD_PATH/package/iio-sensor-proxy/Config.in"
+endmenu

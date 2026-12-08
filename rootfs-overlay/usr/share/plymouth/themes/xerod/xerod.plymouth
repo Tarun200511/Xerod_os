@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=XeroD
+Description=Minimal silent branded boot splash for XeroD Kiosk OS
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/xerod
+ScriptFile=/usr/share/plymouth/themes/xerod/xerod.script

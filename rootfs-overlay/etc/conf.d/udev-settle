@@ -1,0 +1,2 @@
+# Timeout in seconds to wait for uevents during boot
+udev_settle_timeout="15"

@@ -1,0 +1,2 @@
+# XeroD external Buildroot Kconfig menu
+source "$BR2_EXTERNAL_XEROD_PATH/package/Config.in"

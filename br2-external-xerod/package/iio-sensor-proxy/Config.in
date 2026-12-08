@@ -1,0 +1,13 @@
+config BR2_PACKAGE_IIO_SENSOR_PROXY
+	bool "iio-sensor-proxy"
+	depends on BR2_PACKAGE_HAS_UDEV
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on BR2_USE_WCHAR
+	select BR2_PACKAGE_LIBGLIB2
+	select BR2_PACKAGE_LIBGUDEV
+	help
+	  IIO accelerometer/sensor proxy daemon providing orientation
+	  events over D-Bus (monitor-sensor).
+
+	  https://gitlab.freedesktop.org/hadess/iio-sensor-proxy
+

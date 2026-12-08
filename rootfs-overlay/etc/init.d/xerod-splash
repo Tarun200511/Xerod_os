@@ -1,0 +1,22 @@
+#!/sbin/openrc-run
+
+name="xerod-splash"
+description="XeroD Plymouth silent boot splash"
+
+depend() {
+    need devfs modules
+    before networking xerod-kiosk
+}
+
+start() {
+    if ! command -v plymouth >/dev/null 2>&1; then
+        return 0
+    fi
+    ebegin "Starting XeroD boot splash"
+    if ! plymouth --ping >/dev/null 2>&1; then
+        mkdir -p /run/plymouth
+        plymouthd --mode=boot --pid-file=/run/plymouth/pid --tty=/dev/tty1 >/dev/null 2>&1 || true
+    fi
+    plymouth show-splash >/dev/null 2>&1 || true
+    eend 0
+}

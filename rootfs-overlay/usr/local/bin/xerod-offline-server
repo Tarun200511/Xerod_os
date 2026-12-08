@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Minimal local offline Wi-Fi helper server (127.0.0.1:8765) for XeroD Kiosk."""
+
+import http.server
+import json
+import os
+import subprocess
+import urllib.request
+
+HOST = "127.0.0.1"
+PORT = 8765
+OFFLINE_HTML = "/usr/share/xerod/offline.html"
+KIOSK_URL_FILE = "/etc/xerod/kiosk-url"
+
+
+def get_target_url() -> str:
+    try:
+        with open(KIOSK_URL_FILE, "r", encoding="utf-8") as f:
+            url = f.read().strip()
+            if url:
+                return url
+    except OSError:
+        pass
+    return "https://xerod.net"
+
+
+def check_xerod_online() -> bool:
+    try:
+        req = urllib.request.Request(get_target_url(), method="HEAD")
+        with urllib.request.urlopen(req, timeout=3):
+            return True
+    except Exception:
+        return False
+
+
+def scan_wifi() -> dict:
+    try:
+        dev_out = subprocess.check_output(
+            ["nmcli", "-t", "-f", "TYPE", "device", "status"],
+            text=True,
+            timeout=5,
+        )
+        wifi_present = any(line.strip() == "wifi" for line in dev_out.splitlines())
+    except Exception:
+        wifi_present = False
+
+    if not wifi_present:
+        return {"wifi_present": False, "networks": []}
+
+    subprocess.run(
+        ["nmcli", "radio", "wifi", "on"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=5,
+    )
+    subprocess.run(
+        ["nmcli", "device", "wifi", "rescan"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=8,
+    )
+
+    try:
+        out = subprocess.check_output(
+            ["nmcli", "-t", "-f", "SSID,SECURITY,SIGNAL", "device", "wifi", "list"],
+            text=True,
+            timeout=8,
+        )
+    except Exception:
+        return {"wifi_present": True, "networks": []}
+
+    seen = set()
+    networks = []
+    for line in out.splitlines():
+        parts = line.split(":")
+        if len(parts) < 3:
+            continue
+        ssid = parts[0].strip()
+        security = parts[1].strip()
+        signal = parts[2].strip()
+        if not ssid or ssid in seen:
+            continue
+        seen.add(ssid)
+        networks.append({"ssid": ssid, "security": security, "signal": signal})
+
+    return {"wifi_present": True, "networks": networks}
+
+
+class OfflineHandler(http.server.BaseHTTPRequestHandler):
+    def _send_json(self, code: int, payload: dict) -> None:
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:
+        if self.path == "/" or self.path.startswith("/?"):
+            try:
+                with open(OFFLINE_HTML, "rb") as f:
+                    data = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
+            except OSError as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if self.path == "/api/scan":
+            self._send_json(200, scan_wifi())
+            return
+
+        if self.path == "/api/status":
+            self._send_json(
+                200,
+                {
+                    "online": check_xerod_online(),
+                    "target_url": get_target_url(),
+                },
+            )
+            return
+
+        self.send_error(404)
+
+    def do_POST(self) -> None:
+        if self.path == "/api/rotate":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(min(length, 1024))
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except Exception:
+                self._send_json(400, {"ok": False, "error": "Invalid JSON"})
+                return
+            mode = str(payload.get("mode", "normal")).strip()
+            if mode not in {"auto", "normal", "90", "180", "270"}:
+                self._send_json(400, {"ok": False, "error": "Invalid orientation mode"})
+                return
+            subprocess.run(
+                ["/usr/local/bin/xerod-rotate-helper.sh", "--apply", mode],
+                check=False,
+                timeout=5,
+            )
+            self._send_json(200, {"ok": True, "mode": mode})
+            return
+
+        if self.path != "/api/connect":
+            self.send_error(404)
+            return
+
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(min(length, 4096))
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except Exception:
+            self._send_json(400, {"ok": False, "error": "Invalid JSON"})
+            return
+
+        ssid = str(payload.get("ssid", "")).strip()
+        psk = str(payload.get("psk", ""))
+        if not ssid:
+            self._send_json(400, {"ok": False, "error": "SSID is required"})
+            return
+
+        cmd = ["nmcli", "device", "wifi", "connect", ssid]
+        if psk:
+            cmd.extend(["password", psk])
+
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout or "Failed to connect").strip()
+            self._send_json(200, {"ok": False, "error": err})
+            return
+
+        self._send_json(200, {"ok": True})
+
+    def log_message(self, format: str, *args) -> None:
+        return
+
+
+def main() -> None:
+    server = http.server.ThreadingHTTPServer((HOST, PORT), OfflineHandler)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,9 @@
+Window.SetBackgroundTopColor(0.043, 0.059, 0.090);
+Window.SetBackgroundBottomColor(0.043, 0.059, 0.090);
+
+logo_img = Image("splash.png");
+if (logo_img) {
+    logo_sprite = Sprite(logo_img);
+    logo_sprite.SetX(Window.GetWidth() / 2 - logo_img.GetWidth() / 2);
+    logo_sprite.SetY(Window.GetHeight() / 2 - logo_img.GetHeight() / 2);
+}

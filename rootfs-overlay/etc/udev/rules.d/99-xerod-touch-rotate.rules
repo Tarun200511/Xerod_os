@@ -1,0 +1,3 @@
+# Keep libinput touchscreen calibration matrix synced with XeroD display rotation
+ACTION=="add|change", SUBSYSTEM=="input", ENV{ID_INPUT_TOUCHSCREEN}=="1", IMPORT{file}="/run/xerod/touch-matrix.env"
+

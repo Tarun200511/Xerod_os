@@ -1,0 +1,45 @@
+{
+  "URLBlocklist": [
+    "*",
+    "chrome://*"
+  ],
+  "URLAllowlist": [
+    "https://xerod.net/*",
+    "https://*.xerod.net/*",
+    "https://accounts.google.com/*",
+    "https://oauth2.googleapis.com/*",
+    "https://www.googleapis.com/*",
+    "https://*.gstatic.com/*",
+    "https://*.googleusercontent.com/*",
+    "https://*.auth0.com/*",
+    "https://cdn.auth0.com/*",
+    "http://127.0.0.1:8765/*",
+    "blob:*",
+    "data:*"
+  ],
+  "DeveloperToolsAvailability": 2,
+  "PasswordManagerEnabled": false,
+  "AutofillAddressEnabled": false,
+  "AutofillCreditCardEnabled": false,
+  "DownloadRestrictions": 3,
+  "BrowserAddPersonEnabled": false,
+  "BrowserGuestModeEnabled": false,
+  "BrowserSignin": 0,
+  "IncognitoModeAvailability": 1,
+  "PrintingEnabled": false,
+  "ExtensionInstallBlocklist": ["*"],
+  "BookmarkBarEnabled": false,
+  "DefaultSearchProviderEnabled": false,
+  "SearchSuggestEnabled": false,
+  "TranslateEnabled": false,
+  "MetricsReportingEnabled": false,
+  "ImportBookmarks": false,
+  "ImportHistory": false,
+  "ImportSavedPasswords": false,
+  "SyncDisabled": true,
+  "HomepageLocation": "https://xerod.net",
+  "RestoreOnStartup": 4,
+  "RestoreOnStartupURLs": [
+    "https://xerod.net"
+  ]
+}

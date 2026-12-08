@@ -1,0 +1,9 @@
+# XeroD Kiosk OS /etc/inittab
+# Zero interactive terminal prompts on tty1-tty6.
+::sysinit:/sbin/openrc sysinit
+::sysinit:/sbin/openrc boot
+::wait:/sbin/openrc default
+
+# Clean shutdown
+::ctrlaltdel:/sbin/reboot
+::shutdown:/sbin/openrc shutdown

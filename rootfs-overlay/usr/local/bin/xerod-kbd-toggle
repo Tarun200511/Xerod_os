@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+# Toggle wvkbd-mobintl visibility via SIGUSR2 (show) / SIGUSR1 (hide)
+STATE_FILE="/run/xerod/wvkbd.visible"
+PID="$(pidof wvkbd-mobintl 2>/dev/null || true)"
+[ -n "$PID" ] || exit 0
+
+if [ -f "$STATE_FILE" ]; then
+    rm -f "$STATE_FILE"
+    kill -USR1 "$PID" 2>/dev/null || true
+else
+    : > "$STATE_FILE"
+    kill -USR2 "$PID" 2>/dev/null || true
+fi

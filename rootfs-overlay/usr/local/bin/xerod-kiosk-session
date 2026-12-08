@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+
+export HOME="${HOME:-/home/kiosk}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/xerod}"
+export XDG_VTNR="${XDG_VTNR:-1}"
+export XDG_CONFIG_HOME="$HOME/.config"
+export XDG_CACHE_HOME="$HOME/.cache"
+export WLR_LIBINPUT_NO_DEVICES=1
+export LIBSEAT_BACKEND=seatd
+export MOZ_ENABLE_WAYLAND=1
+export OZONE_PLATFORM=wayland
+
+mkdir -p "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+chmod 0700 "$XDG_RUNTIME_DIR"
+
+# Wait briefly for seatd socket and DRM device
+i=0
+while [ "$i" -lt 50 ]; do
+    if [ -S /run/seatd.sock ] && [ -e /dev/dri/card0 ]; then
+        break
+    fi
+    i=$((i + 1))
+    sleep 0.2
+done
+
+# Supervisor loop: never drop to a terminal prompt
+while true; do
+    /usr/bin/cage -s -- /usr/local/bin/xerod-kiosk-session.sh >/var/lib/xerod/kiosk.log 2>&1 || true
+    sleep 1
+done

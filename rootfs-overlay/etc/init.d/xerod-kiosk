@@ -1,0 +1,43 @@
+#!/sbin/openrc-run
+
+name="xerod-kiosk"
+description="XeroD Single-Browser Wayland Kiosk (cage + chromium)"
+
+depend() {
+    need localmount seatd dbus udev elogind
+    after net networkmanager
+}
+
+start_pre() {
+    mkdir -p /run/xerod /var/lib/xerod
+    chown kiosk:kiosk /run/xerod /var/lib/xerod
+    chmod 0755 /run/xerod
+    chmod 0700 /var/lib/xerod
+    if [ -x /usr/local/bin/xerod-rotate-helper.sh ]; then
+        /usr/local/bin/xerod-rotate-helper.sh --prepare-only || true
+        chown kiosk:kiosk /run/xerod/touch-matrix.env 2>/dev/null || true
+        udevadm trigger --subsystem-match=input --action=change >/dev/null 2>&1 || true
+    fi
+    if command -v plymouth >/dev/null 2>&1; then
+        plymouth quit --retain-splash >/dev/null 2>&1 || true
+    fi
+}
+
+start() {
+    ebegin "Starting XeroD Kiosk on tty1"
+    start-stop-daemon --start \
+        --background \
+        --make-pidfile --pidfile /run/xerod-kiosk.pid \
+        --user kiosk \
+        --env HOME=/home/kiosk \
+        --env XDG_RUNTIME_DIR=/run/xerod \
+        --env WLR_LIBINPUT_NO_DEVICES=1 \
+        --exec /usr/local/bin/xerod-kiosk-session
+    eend $?
+}
+
+stop() {
+    ebegin "Stopping XeroD Kiosk"
+    start-stop-daemon --stop --pidfile /run/xerod-kiosk.pid
+    eend $?
+}

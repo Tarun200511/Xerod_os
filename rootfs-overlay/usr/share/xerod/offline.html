@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>XeroD Offline — Local Wi-Fi Setup</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: #0b0f17;
+      color: #e6edf3;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+    }
+    .card {
+      max-width: 540px;
+      width: 100%;
+      background: #131a26;
+      border: 1px solid #263246;
+      border-radius: 16px;
+      padding: 1.75rem;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #f59e0b;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      margin-bottom: 0.85rem;
+    }
+    h1 { font-size: 1.4rem; margin-bottom: 0.5rem; }
+    p { color: #9fb0c7; line-height: 1.5; margin-bottom: 1.15rem; font-size: 0.95rem; }
+    label { display: block; font-size: 0.85rem; color: #c7d4e5; margin-bottom: 0.35rem; }
+    select, input {
+      width: 100%;
+      padding: 0.7rem 0.85rem;
+      margin-bottom: 1rem;
+      border-radius: 10px;
+      border: 1px solid #2d3b52;
+      background: #0d131d;
+      color: #f1f5f9;
+      font-size: 1rem;
+    }
+    .row { display: flex; gap: 0.75rem; }
+    button {
+      flex: 1;
+      padding: 0.75rem 1rem;
+      border-radius: 10px;
+      border: 0;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-secondary { background: #233044; color: #e2e8f0; }
+    .btn-primary { background: #2563eb; color: #ffffff; }
+    .status {
+      margin-top: 1rem;
+      font-size: 0.9rem;
+      color: #93c5fd;
+      min-height: 1.3em;
+    }
+    .status.err { color: #fca5a5; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <span class="badge">Offline Mode</span>
+    <h1>Connect to Wi-Fi for XeroD</h1>
+    <p><strong>https://xerod.net</strong> is currently unreachable. Select a local Wi-Fi network below (no credentials are saved in the OS image).</p>
+
+    <label for="ssid">Wi-Fi Network (SSID)</label>
+    <select id="ssid"><option value="">Scanning nearby networks...</option></select>
+
+    <label for="psk">Password (leave blank for open network)</label>
+    <input id="psk" type="password" autocomplete="off" placeholder="Enter Wi-Fi passphrase">
+
+    <div class="row">
+      <button type="button" class="btn-secondary" id="scanBtn">Rescan</button>
+      <button type="button" class="btn-secondary" id="rotateBtn">Rotate: Auto</button>
+      <button type="button" class="btn-primary" id="connectBtn">Connect</button>
+    </div>
+    <div class="status" id="status"></div>
+  </main>
+
+  <script>
+    const ssidEl = document.getElementById('ssid');
+    const pskEl = document.getElementById('psk');
+    const statusEl = document.getElementById('status');
+    const rotateBtn = document.getElementById('rotateBtn');
+    const modes = ['auto', 'normal', '90', '180', '270'];
+    let modeIdx = 0;
+
+    function setStatus(msg, isErr) {
+      statusEl.textContent = msg;
+      statusEl.className = isErr ? 'status err' : 'status';
+    }
+
+    async function scanWifi() {
+      setStatus('Scanning for Wi-Fi networks...', false);
+      try {
+        const res = await fetch('/api/scan');
+        const data = await res.json();
+        ssidEl.innerHTML = '';
+        if (!data.networks || data.networks.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = data.wifi_present ? 'No Wi-Fi networks found' : 'No Wi-Fi adapter detected (connect Ethernet)';
+          ssidEl.appendChild(opt);
+          setStatus(data.wifi_present ? 'Tap Rescan to try again.' : 'Waiting for Ethernet connection...', false);
+          return;
+        }
+        for (const net of data.networks) {
+          const opt = document.createElement('option');
+          opt.value = net.ssid;
+          opt.textContent = `${net.ssid} (${net.signal}% ${net.security || 'OPEN'})`;
+          ssidEl.appendChild(opt);
+        }
+        setStatus(`Found ${data.networks.length} network(s).`, false);
+      } catch (e) {
+        setStatus('Scan failed: ' + e.message, true);
+      }
+    }
+
+    async function connectWifi() {
+      const ssid = ssidEl.value;
+      const psk = pskEl.value;
+      if (!ssid) {
+        setStatus('Please select a Wi-Fi network.', true);
+        return;
+      }
+      setStatus(`Connecting to ${ssid}...`, false);
+      try {
+        const res = await fetch('/api/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ssid, psk })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          setStatus(data.error || 'Connection failed.', true);
+          return;
+        }
+        setStatus('Connected! Checking XeroD reachability...', false);
+        checkOnlineLoop();
+      } catch (e) {
+        setStatus('Connect failed: ' + e.message, true);
+      }
+    }
+
+    async function checkOnlineLoop() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        if (data.online) {
+          setStatus('Online! Launching XeroD...', false);
+          window.location.replace(data.target_url || 'https://xerod.net');
+          return;
+        }
+      } catch (_) {}
+      setTimeout(checkOnlineLoop, 2500);
+    }
+
+    async function cycleRotation() {
+      modeIdx = (modeIdx + 1) % modes.length;
+      const mode = modes[modeIdx];
+      rotateBtn.textContent = 'Rotate: ' + mode.toUpperCase();
+      try {
+        await fetch('/api/rotate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode })
+        });
+        setStatus(`Display orientation set to ${mode}.`, false);
+      } catch (e) {
+        setStatus('Rotate failed: ' + e.message, true);
+      }
+    }
+
+    document.getElementById('scanBtn').addEventListener('click', scanWifi);
+    document.getElementById('rotateBtn').addEventListener('click', cycleRotation);
+    document.getElementById('connectBtn').addEventListener('click', connectWifi);
+    scanWifi();
+    setTimeout(checkOnlineLoop, 3000);
+  </script>
+</body>
+</html>
